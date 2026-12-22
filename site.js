@@ -1066,15 +1066,16 @@ function offlineNotice() {
 }
 function petitionClicks() {
   const dashboard = $("counts");
-  const output = document.createElement("p");
-  if (dashboard) {
+  const counter = $("browserTotal");
+  const output = counter || document.createElement("p");
+  if (dashboard && !counter) {
     output.setAttribute("aria-live", "polite");
     dashboard.before(output);
   }
   let latest = -1;
   async function refresh(clicked) {
     try {
-      const options = {credentials: "omit", cache: "no-store"};
+      const options = {credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(9000)};
       if (clicked) {
         const name = "fixclatpg.petitionClick.v1";
         let id = localStorage.getItem(name);
@@ -1085,13 +1086,14 @@ function petitionClicks() {
         Object.assign(options, {method:"POST", keepalive:true, body:new URLSearchParams({browser:id})});
       }
       const response = await fetch(api + "petition-clicks", options);
-      if (!response.ok) return;
+      if (!response.ok) throw Error();
       const {total} = await response.json();
-      if (Number.isSafeInteger(total) && total > latest) {
+      if (!Number.isSafeInteger(total) || total < 0) throw Error();
+      if (total >= latest) {
         latest = total;
-        output.textContent = "Unique browsers that clicked Sign Petition: " + total.toLocaleString("en-IN");
+        output.textContent = (counter ? "" : "Unique browsers that clicked Sign Petition: ") + total.toLocaleString("en-IN");
       }
-    } catch { /* Counting must never interrupt navigation. */ }
+    } catch { if (counter && !clicked) counter.textContent = latest < 0 ? "Count unavailable" : latest.toLocaleString("en-IN") + " (last recorded)"; }
   }
   document.addEventListener("click", event => {
     const link = event.target.closest("a");
