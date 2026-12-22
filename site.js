@@ -1037,7 +1037,7 @@ function publicFallback() {
   records({ ...empty, voices: [], marks: [], audit: [] });
   put(
     "campaign_updates",
-    '<article><small>22 December 2026</small><h2>The campaign website is online</h2><p>DNS validation succeeded and HTTPS is enabled. The original paper and answer key still require review. Signature collection is paused until the private verification service is connected.</p><a href="analysis/">Explore the audit method ↗</a></article>',
+    '<article><small>22 December 2026</small><h2>The campaign website is online</h2><p>DNS validation succeeded and HTTPS is enabled. The original paper and answer key still require review.</p><a href="analysis/">Explore the audit method ↗</a></article>',
   );
   put(
     "voices",
@@ -1052,29 +1052,22 @@ function publicFallback() {
   put("wall", "Supporter records are unavailable.");
 }
 function offlineNotice() {
-  const note =
-    '<div class="pause"><b>Signing and submissions are paused.</b> The verification service is unavailable. No personal details are being collected. <a href="petition/">Read the petition</a> · <a href="analysis/">Explore the audit</a></div>';
-  if ($("entry")) put("entry", note);
-  if ($("total")) {
-    $("counts").hidden = true;
-    put("notice", note);
-    if (page === "petition")
-      put(
-        "entry",
-        '<div class="panel"><h3>Keep a copy</h3><p>Read all twelve demands before deciding whether to endorse them.</p><button id="saveText">Download petition text</button></div>',
-      );
-    if ($("saveText"))
-      $("saveText").onclick = () =>
-        download("CLAT-PG-2027-petition.txt", config.petition);
-  }
-  if (page === "admin")
+  if ($("counts")) $("counts").hidden = true;
+  if (!$("entry")) return;
+  if (page === "admin") {
     put("entry", '<a href="setup/">Administrator configuration required</a>');
-  document.querySelectorAll('a[href="petition/"].btn').forEach((a) => {
-    a.title = "Signing is paused. View the petition and current status.";
-    a.setAttribute("aria-label", "Sign Petition — signing currently paused");
-  });
+    return;
+  }
+  put("entry", '<div class="panel"><p role="status">Could not load the form. Please try again.</p><button id="retryForm">Retry</button>' +
+    (page === "petition" ? ' <button id="saveText">Download petition text</button>' : '') + '</div>');
+  $("retryForm").onclick = () => location.reload();
+  if ($("saveText"))
+    $("saveText").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
 }
 function petitionLinks() {
+  document.querySelectorAll('a[href="petition/"]').forEach(a => {
+    a.href = "/petition/#entry";
+  });
   const floating = document.querySelector("header .btn");
   const hero = document.querySelector(".hero .btn");
   if (!floating) return;
@@ -1142,6 +1135,7 @@ async function start() {
   if ($("counts")) $("counts").hidden = false;
   counts(D);
   entry();
+  if (page === "petition" && location.hash === "#entry") $("entry").scrollIntoView({block:"start"});
   if ($("total"))
     setInterval(async () => {
       try {
