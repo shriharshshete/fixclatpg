@@ -1069,11 +1069,42 @@ function offlineNotice() {
   }
   if (page === "admin")
     put("entry", '<a href="setup/">Administrator configuration required</a>');
-  document
-    .querySelectorAll('a[href="petition/"].btn')
-    .forEach((a) => (a.textContent = "Read petition"));
+  document.querySelectorAll('a[href="petition/"].btn').forEach((a) => {
+    a.title = "Signing is paused. View the petition and current status.";
+    a.setAttribute("aria-label", "Sign Petition — signing currently paused");
+  });
+}
+function petitionLinks() {
+  const floating = document.querySelector("header .btn");
+  const hero = document.querySelector(".hero .btn");
+  if (!floating) return;
+  floating.textContent = "Sign Petition";
+  if (hero) {
+    hero.textContent = "Sign Petition ↗";
+    if ("IntersectionObserver" in window) {
+      const mobile = window.matchMedia("(max-width: 760px)");
+      const sync = () => {
+        const rect = hero.getBoundingClientRect();
+        floating.hidden = mobile.matches && rect.top < window.innerHeight && rect.bottom > 0;
+      };
+      new IntersectionObserver(sync).observe(hero);
+      window.addEventListener("resize", sync);
+      sync();
+    }
+  }
+  if (page === "petition") {
+    floating.href = "/petition/#entry";
+    $("entry").style.scrollMarginTop = "110px";
+    floating.addEventListener("click", (event) => {
+      event.preventDefault();
+      $("entry").scrollIntoView({block: "start"});
+      $("entry").tabIndex = -1;
+      $("entry").focus({preventScroll:true});
+    });
+  }
 }
 async function start() {
+  petitionLinks();
   sharing();
   if ($("posters")) {
     let kit = document.createElement("button");
