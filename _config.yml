@@ -1,0 +1,1 @@
+exclude: [README.md, Dockerfile, "*.py", "*.sql", requirements.txt, petition.txt, docs, tests, vendor, private.sqlite, "*.bak"]

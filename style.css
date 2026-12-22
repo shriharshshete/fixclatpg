@@ -1,0 +1,403 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:wght@700;800&display=swap");
+:root {
+  --paper: #faf9f6;
+  --ink: #081526;
+  --accent: #b91c1c;
+  --line: #cec9bf;
+  --panel: white;
+  --soft: #495464;
+  color-scheme: light;
+}
+.dark {
+  --ink: #faf9f6;
+  --paper: #081526;
+  --panel: #112339;
+  --line: #435165;
+  --soft: #c6d0df;
+  --accent: #ff998a;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.65 Inter,
+    Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+a:hover {
+  color: var(--accent);
+}
+header,
+footer,
+#drawer {
+  background: #081526;
+  color: #faf9f6;
+  padding: 13px 5vw;
+}
+header {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  border-bottom: 2px solid #c6a15b;
+}
+header a,
+footer a,
+#drawer a {
+  text-decoration: none;
+}
+nav {
+  display: flex;
+  gap: 22px;
+  font-size: 13px;
+}
+.logo {
+  margin-right: auto;
+  font: 700 clamp(17px, 2vw, 25px) Georgia;
+}
+.logo b {
+  color: #c6a15b;
+  font-size: 32px;
+  margin-right: 6px;
+}
+button,
+.btn,
+.outline {
+  display: inline-block;
+  padding: 12px 18px;
+  border-radius: 4px;
+  background: #b91c1c;
+  color: white;
+  border: 1px solid transparent;
+  font:
+    600 14px/1.4 Inter,
+    Arial;
+  text-decoration: none;
+  cursor: pointer;
+  margin: 4px 2px;
+}
+button:hover,
+.btn:hover {
+  background: #981717;
+  color: white;
+}
+header button {
+  background: none;
+  padding: 6px;
+}
+#theme {
+  font-size: 22px;
+}
+#drawer {
+  position: fixed;
+  z-index: 6;
+  width: 100%;
+  max-height: 75vh;
+  overflow: auto;
+  box-shadow: 0 18px 30px #0003;
+}
+#drawer a,
+footer a {
+  display: inline-block;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+main {
+  max-width: 1200px;
+  width: 90%;
+  margin: 45px auto 95px;
+  min-height: 68vh;
+}
+h1,
+h2,
+h3,
+figcaption,
+#total {
+  font-family: "Playfair Display", Georgia, serif;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin: 20px 0;
+}
+h1 {
+  font-size: clamp(39px, 5vw, 72px);
+}
+h2 {
+  font-size: clamp(29px, 3.6vw, 46px);
+}
+h3,
+figcaption {
+  font-size: 25px;
+}
+em,
+small,
+#total {
+  color: var(--accent);
+}
+small,
+.btn,
+.outline {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+}
+.outline {
+  background: none;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.hero,
+.split {
+  display: grid;
+  grid-template-columns: 1.32fr 1fr;
+  align-items: center;
+  gap: 5%;
+  min-height: 74vh;
+}
+.split {
+  align-items: start;
+  gap: 3%;
+}
+.hero p,
+p {
+  color: var(--soft);
+  max-width: 80ch;
+}
+.hero p:last-child {
+  font-size: 14px;
+}
+figure {
+  margin: 0;
+  text-align: center;
+}
+img {
+  width: 100%;
+}
+section {
+  border-top: 2px solid var(--ink);
+  padding: 38px 0;
+  margin-top: 30px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(188px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.card,
+article,
+form,
+.panel {
+  display: block;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: clamp(14px, 2.4vw, 30px);
+  margin: 15px 0;
+  text-decoration: none;
+}
+.card {
+  margin: 0;
+  border-top: 3px solid #c6a15b;
+}
+.card b {
+  display: block;
+  font-size: 29px;
+}
+#total {
+  font-size: 54px;
+}
+progress,
+meter {
+  display: block;
+  width: 100%;
+  height: 18px;
+  accent-color: #b91c1c;
+}
+footer {
+  padding: 40px 5vw;
+}
+footer p {
+  color: #d4dae1;
+  font-size: 14px;
+}
+label {
+  display: block;
+  margin: 13px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+input:not([type="checkbox"]),
+select,
+textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 11px;
+  background: var(--paper);
+  color: inherit;
+  border-radius: 3px;
+  font:
+    16px Inter,
+    Arial;
+}
+input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  vertical-align: middle;
+}
+textarea {
+  min-height: 105px;
+}
+canvas {
+  width: 100%;
+  border: 1px solid #aaa;
+  background: white;
+  touch-action: none;
+}
+#notice:not(:empty),
+output {
+  display: block;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 0;
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  margin: 20px 0;
+}
+#grid span {
+  text-align: center;
+  padding: 7px 0;
+  font-size: 13px;
+  background: #e3e6eb;
+  color: #202124;
+}
+#grid .hit {
+  background: #a1e7bb;
+}
+#grid .miss {
+  background: #ffaca5;
+}
+#grid .tie {
+  background: #f8da82;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+td,
+th {
+  text-align: left;
+  padding: 10px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  font-weight: bold;
+  padding: 12px 0;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#share a,
+#posters a {
+  display: inline-block;
+  padding: 9px;
+}
+button:disabled {
+  opacity: 0.55;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 1050px) {
+  nav {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    gap: 5px;
+    padding: 9px 4vw;
+  }
+  .logo {
+    max-width: 145px;
+  }
+  .logo b {
+    display: none;
+  }
+  header .btn {
+    position: fixed;
+    bottom: 15px;
+    right: 14px;
+    box-shadow: 0 3px 12px #0004;
+  }
+  .hero,
+  .split {
+    display: block;
+  }
+  figure {
+    max-width: 320px;
+    margin: 30px auto;
+  }
+  main {
+    margin-top: 24px;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  footer {
+    padding-bottom: 85px;
+  }
+  .card {
+    font-size: 14px;
+  }
+  .card h3 {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: rise 0.4s ease-out;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0.4;
+      transform: translateY(8px);
+    }
+  }
+}
+@media print {
+  header,
+  footer,
+  button,
+  #notice,
+  form {
+    display: none;
+  }
+}
