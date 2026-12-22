@@ -1165,7 +1165,7 @@ function petitionLinks(){
   const floating=document.querySelector("header .btn");
   if(!floating)return;
   if(page==="petition"){
-    floating.href="/petition/#entry";
+    floating.href=location.pathname+location.search+"#entry";
     floating.textContent="Support options";
     $("entry").style.scrollMarginTop="110px";
   }
@@ -1192,8 +1192,11 @@ async function start() {
       );
     };
   }
+  // These pages use independent support and message endpoints.
+  if (["petition","voices","privacy","contact","submit"].includes(page)) return;
   audit([]);
   explore();
+  if (page==="marks") return;
   if ($("entry") && !$("verifiedForm")) put("entry", "Checking submission availability…");
   if ($("counts")) $("counts").hidden = true;
   try {
@@ -1225,4 +1228,3 @@ async function start() {
     }, 30000);
 }
 start();
-
