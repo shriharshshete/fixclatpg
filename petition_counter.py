@@ -1,5 +1,5 @@
 """Route anonymous button metrics separately from verified petition submissions."""
-import secrets, base64
+import secrets, base64, json, urllib.request
 from cryptography.fernet import Fernet
 import os, sqlite3, re, hmac, time
 from contextlib import closing
@@ -58,6 +58,25 @@ def support():
             active=None
         return {"total":c.execute("SELECT COUNT(*) FROM explicit_support_v1").fetchone()[0],"active":active}
 
+def forward_contact(ref, message):
+    token=os.environ.get("CONTACT_RESEND_KEY","").strip()
+    destination=os.environ.get("CONTACT_RECIPIENT","").strip()
+    sender=os.environ.get("CONTACT_SENDER","onboarding@resend.dev").strip()
+    if not (token and destination and sender):
+        return "unconfigured"
+    payload={"from":sender,"to":[destination],"subject":"FixCLATPG contact message "+ref,
+             "text":"Contact the organisers | Reference "+ref+"\n\nVisitor message (unverified)\n\n"+message}
+    try:
+        req=urllib.request.Request("https://api.resend.com/emails",data=json.dumps(payload).encode(),
+            headers={"Content-Type":"application/json","Authorization":"Bearer "+token,
+                     "User-Agent":"fixclatpg-contact/1.0","Idempotency-Key":"contact-"+ref})
+        with urllib.request.urlopen(req,timeout=5) as response:
+            if json.load(response).get("id"):
+                return "accepted"
+    except Exception:
+        pass
+    return "unconfirmed"
+
 @counter.route("/api/community",methods=["GET","POST"])
 def community():
     now=int(time.time())
@@ -76,6 +95,11 @@ def community():
             abort(422)
         ref=secrets.token_hex(8)
         c.execute("INSERT INTO inbox_v1(id,kind,body,created) VALUES(?,?,?,?)",(ref,kind,box.encrypt(msg.encode()),now))
+        c.commit()
+        if kind=="contact":
+            status=forward_contact(ref,msg)
+            if status!="accepted":
+                counter.logger.warning("Contact saved. Email status: %s",status)
         return {"reference":ref},201
 
 @counter.post("/api/review")
