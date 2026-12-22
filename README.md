@@ -4,7 +4,7 @@ Independent PG campaign at https://fixclatpg.in. GitHub Pages serves the root us
 
 ## Deployment
 
-Run python build.py after installing dependencies to populate the local docs/ directory before running tests or building Docker.
+Run python build.py after installing dependencies before local tests. Docker does this automatically.
 
 1. GitHub Settings → Pages → Deploy from a branch → main → /(root). Set custom domain fixclatpg.in. Verify ownership in account settings, then at your DNS host set apex A records to 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153 and www CNAME to shriharshshete.github.io. Preserve mail and unrelated records. Check for conflicting apex routes. Enable enforced HTTPS after DNS and certificate validation. See https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site .
 2. Use a private Linux service with persistent storage. Point api.fixclatpg.in to that host, terminate HTTPS and forward to the service on port 8000. Restrict direct access to the service port. Configure trusted client IP handling at your proxy and apply endpoint rate limits there. The in-app limiter uses REMOTE_ADDR, which can be shared behind proxies. Serve the API exclusively on this trusted subdomain. Do not point it at a third party without verifying control.
@@ -26,4 +26,12 @@ Run python build.py to regenerate static pages, then flask --app app run for loc
 
 ## Release limits
 
-This is a prelaunch implementation. There is no connected production backend in the repository. A single administrator is supported. Automated visual redaction, geographic map, rank scatter plots, historical booklet import, fully packaged press kit, independent source authentication, multilingual PDF shaping, penetration testing and production load testing remain outstanding. Data summaries are descriptive. GitHub Pages does not host the API.
+This is a prelaunch implementation. There is no connected production backend in the repository. A single administrator is supported. Automated visual redaction, geographic map, rank scatter plots, historical booklet import, independent source authentication, multilingual PDF shaping, penetration testing and production load testing remain outstanding. Data summaries are descriptive. GitHub Pages does not host the API.
+
+## Railway preflight
+
+The Docker build generates static files and runs backend regression tests. Mount one persistent volume at /data. Set PORT=8000. /healthz reports service availability separately from collection readiness. Keep OPEN_COLLECTION=no until the correct API domain, admin enrolment, verified sender, CAPTCHA, backups and end-to-end staging checks are ready. Use the variables tab in Railway, never a public issue or commit. A missing volume blocks collection. Do not use the generated Railway domain for production admin cookies, which require the same HTTPS site as the public frontend.
+
+The API advertises upload availability only when a recent ClamAV daily database exists. Without it, text and marks submissions remain available after activation. Refresh signatures on a suitably sized isolated host before enabling uploads. Basic free resources can be insufficient for scanning. Configure an off-volume backup destination before scheduling maintenance. No background task is scheduled by this deployment. Monitor trial credit and disk size.
+
+The optional edited-copy simulator uses transcribed numbers from the supplied candidate review. The official analysis, signed counts and verified corrections stay separate. Scorecard reviewers must still check visible personal details despite the manual masking tool.

@@ -401,3 +401,48 @@ button:disabled {
     display: none;
   }
 }
+.pause {
+  border-left: 4px solid #c6a15b;
+  background: var(--panel);
+  padding: 14px 18px;
+  color: var(--ink);
+  font-weight: 400;
+}
+#results .scroll {
+  max-height: 420px;
+}
+#results th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+#grid,
+#guess {
+  scroll-margin-top: 90px;
+}
+#metrics .card b {
+  font-size: clamp(18px, 2vw, 26px);
+}
+#entry {
+  min-width: 0;
+}
+#drawer a:focus-visible,
+header a:focus-visible,
+button:focus-visible {
+  outline: 3px solid #c6a15b;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  #counts h2 {
+    font-size: 28px;
+  }
+  #metrics .cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .scroll {
+    max-width: 89vw;
+  }
+  header .btn {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}

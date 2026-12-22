@@ -24,6 +24,13 @@ app.config.update(
 needed = "SESSION_SECRET PRIVATE_KEY ADMIN_HASH TOTP_SECRET SITE TURNSTILE_SECRET TURNSTILE_SITE RESEND_KEY SENDER".split()
 missing = [k for k in needed if not env.get(k)]
 box = Fernet(env["PRIVATE_KEY"]) if env.get("PRIVATE_KEY") else None
+if (
+    env.get("RAILWAY_ENVIRONMENT_ID")
+    and env.get("RAILWAY_VOLUME_MOUNT_PATH") != "/data"
+):
+    missing.append("persistent volume at /data")
+if env.get("RAILWAY_ENVIRONMENT_ID") and env.get("OPEN_COLLECTION") != "yes":
+    missing.append("OPEN_COLLECTION")
 os.umask(0o077)
 with sqlite3.connect(dbfile) as c:
     c.executescript(Path("schema.sql").read_text())
@@ -142,6 +149,8 @@ def gate():
             8 if request.path.endswith("login") else 60,
         )
     if request.path.startswith("/api/admin/"):
+        if missing:
+            abort(503)
         if session.get("until", 0) < now():
             abort(403)
         log(request.path)
@@ -169,6 +178,20 @@ def end(r):
 def close(e):
     if "db" in g:
         g.db.close()
+
+
+@app.get("/healthz")
+def health():
+    sql("select 1 from petition_versions limit 1").fetchone()
+    return {"service": "online", "accepting": not missing}
+
+
+def scanning():
+    root = Path("/var/lib/clamav")
+    return any(
+        f.is_file() and f.stat().st_mtime > now() - 7 * 86400
+        for f in root.glob("daily.c?d")
+    )
 
 
 @app.get("/")
@@ -240,6 +263,7 @@ def sign():
 
 @app.post("/api/verify")
 def verify():
+    require(form("endorse") == "on")
     sql("begin immediate")
     t = digest(form("token"))
     row = sql(
@@ -306,6 +330,10 @@ def verify():
 
 
 def erase(ref):
+    sql(
+        "delete from verification_requests where email_hash in (select email_hash from signatures where ref=?)",
+        ref,
+    )
     for table in ["testimonials", "consent_records", "signatures"]:
         sql("delete from " + table + " where ref=?", ref)
 
@@ -326,6 +354,8 @@ def upload(imageonly=False):
     f = request.files.get("file")
     if not f or not f.filename:
         return None, None
+    if not scanning():
+        abort(503)
     b = f.read()
     require(len(b) <= 5 * 1024**2)
     try:
@@ -417,7 +447,7 @@ def public():
         version,
     )
     data["marks"] = rows(
-        "select year,cast(score/5.0 as int) as band,count(*) as n from marks_submissions group by year,band having count(*)>=5"
+        "select year,cast((score+30)/5.0 as int)-6 as band,count(*) as n from marks_submissions group by year,band having count(*)>=5"
     )
     s = rows(
         'select state,role,public_name,date(verified,"unixepoch") as day from signatures where v=? order by verified desc',
@@ -426,6 +456,7 @@ def public():
     return dict(
         data,
         missing=missing,
+        uploads=scanning(),
         site=env.get("TURNSTILE_SITE", ""),
         v=version,
         total=len(s),
@@ -531,6 +562,7 @@ def manage():
     elif action == "delete" and k in tables + list(fields):
         sql("delete from " + k + " where id=?", int(form("id")))
     elif action == "erase" and k == "signatures":
+        require(sql("select 1 from signatures where ref=?", form("ref")).fetchone())
         erase(form("ref"))
     elif action == "import":
         import_audit()
@@ -541,7 +573,7 @@ def manage():
 
 
 def import_audit():
-    require(form("reviewed") == "on")
+    require(form("reviewed") == "on" and form("paper") != form("key"))
     data = list(
         csv.DictReader(io.StringIO(request.files["csv"].read().decode("utf-8-sig")))
     )

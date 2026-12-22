@@ -37,6 +37,30 @@ class Journey(unittest.TestCase):
 
         self.assertEqual(get("admin/export/pdf").status_code, 403)
         self.assertEqual(get().json["total"], 0)
+        self.assertEqual(
+            post("submit/marks", year=2027, score=125, air=2, consent="on").status_code,
+            400,
+        )
+        self.assertEqual(
+            post("submit/marks", year=2027, score=75, air=2, consent="on").status_code,
+            200,
+        )
+        self.assertEqual(get().json["marks"], [])
+        self.assertEqual(
+            post(
+                "submit/evidence", category="Judgment", body="private evidence"
+            ).status_code,
+            200,
+        )
+        self.assertNotIn("private evidence", str(get().json))
+        self.assertEqual(
+            c.post(
+                "/api/sign",
+                base_url=a.origin,
+                headers={"Origin": "https://other.invalid"},
+            ).status_code,
+            403,
+        )
         for public in [False, True]:
             data = dict(
                 v=a.version,
@@ -53,8 +77,9 @@ class Journey(unittest.TestCase):
             self.assertEqual(post("sign", **data).status_code, 200)
             self.assertEqual(get().json["total"], 0)
             t = out[-1].split("#")[-1]
-            self.assertEqual(post("verify", token=t).status_code, 200)
             self.assertEqual(post("verify", token=t).status_code, 400)
+            self.assertEqual(post("verify", token=t, endorse="on").status_code, 200)
+            self.assertEqual(post("verify", token=t, endorse="on").status_code, 400)
             w = out[-1].split("#")[-1]
             self.assertEqual(post("sign", **data).status_code, 200)
             d = get().json
@@ -100,8 +125,8 @@ class Journey(unittest.TestCase):
                 "admin/manage",
                 action="import",
                 table="questions",
-                paper="1",
-                key="2",
+                paper="2",
+                key="3",
                 reviewed="on",
                 csv=(io.BytesIO(csv.encode()), "review.csv"),
             ).status_code,

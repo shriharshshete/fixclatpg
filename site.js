@@ -55,7 +55,9 @@ $("menu").onclick = () => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("drawer").hidden) $("menu").click();
 });
-document.body.classList.toggle("dark", localStorage.theme === "dark");
+try {
+  document.body.classList.toggle("dark", localStorage.theme === "dark");
+} catch {}
 $("theme").onclick = () =>
   (localStorage.theme = document.body.classList.toggle("dark")
     ? "dark"
@@ -74,7 +76,7 @@ async function call(path, data) {
   const r = await fetch(api + path, {
     credentials: "include",
     ...(data ? { method: "POST", body: data } : {}),
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(path === "public" ? 12000 : 45000),
   });
   if (!r.ok)
     throw Error(
@@ -216,12 +218,18 @@ const form = (path, body, label, cap = false) =>
 function entry() {
   if (!$("entry")) return;
   if (page === "admin") return admin();
+  if (["withdraw", "verify"].includes(page) && !token)
+    return put("entry", "Open the complete private link in your email.");
   if (["withdraw", "verify"].includes(page))
     return put(
       "entry",
       form(
         page,
-        hidden("token", token),
+        hidden("token", token) +
+          (page === "verify"
+            ? '<p><a target="_blank" rel="noopener" href="petition/">Read petition</a></p>' +
+              check("endorse", config.consent, true)
+            : ""),
         page === "verify"
           ? "Confirm my endorsement"
           : "Withdraw and erase my endorsement",
@@ -330,6 +338,13 @@ function entry() {
       ),
     );
   }
+  if (!D.uploads) {
+    const picker = document.querySelector("input[type=file]");
+    if (picker)
+      picker.parentNode.outerHTML =
+        "<p>Attachments are paused while scanning is unavailable. You can submit text or marks without a file.</p>";
+    document.querySelector('input[name="redacted"]')?.parentNode.remove();
+  } else if (page === "marks") redact();
   let script = document.createElement("script");
   script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
   document.head.append(script);
@@ -348,11 +363,20 @@ document.addEventListener("submit", async (e) => {
   b.disabled = true;
   o.textContent = "Sending…";
   try {
-    const r = await call(p, new FormData(f));
+    const payload = new FormData(f);
+    if (p === "submit/marks" && f.elements.file?.files.length) {
+      if (!cleanCard) throw Error("Finish reviewing the redacted image first.");
+      payload.set("file", cleanCard, "redacted.jpg");
+    }
+    const r = await call(p, payload);
     o.textContent = r.msg;
     if (page === "admin") await admin();
     else {
       f.reset();
+      if (page === "marks") {
+        cleanCard = null;
+        put("redaction", "");
+      }
       $("clear")?.click();
       if (p === "verify" || p === "withdraw")
         put("entry", "<article>" + esc(r.msg) + "</article>");
@@ -512,7 +536,7 @@ function infer(a) {
   rates.sort((x, y) => x - y);
   return `${g.length} passages · 95% cluster interval ${pct(rates[100], 1)}–${pct(rates[3899], 1)} · one-sided p = ${((extreme + 1) / 4001).toFixed(5)}`;
 }
-function audit(data) {
+function audit(data, preliminary = false) {
   if (!$("grid")) return;
   put(
     "grid",
@@ -522,11 +546,16 @@ function audit(data) {
     ).join(""),
   );
   if (!data.length) return;
-  put("pending", "Reviewed booklet " + esc(data[0].set));
+  put(
+    "pending",
+    preliminary
+      ? '<b>Official analysis pending</b><br>Exploratory mode uses word counts and answer letters transcribed from the edited Star booklet review dated 22 December 2026. The original text, passage groups, subjects and final key remain unverified. <a href="report.html">Read the limitations</a>.'
+      : "Reviewed booklet " + esc(data[0].set),
+  );
   put(
     "analysis",
     '<label>Length metric<select id="length">' +
-      opts(["words", "chars"]) +
+      opts(preliminary ? ["words"] : ["words", "chars"]) +
       '</select></label><div id="metrics"></div><details><summary>Subject, passage and answer position</summary><div id="groups"></div></details><label>Filter by subject, passage or status<input id="filter"></label><label>Sort by<select id="sort">' +
       opts(["n", "gap", "subject", "status"]) +
       '</select></label><button id="csv">Download CSV</button><div id="results"></div>',
@@ -577,11 +606,13 @@ function audit(data) {
           Random: "25%",
         }) +
         "</div>" +
-        infer(unique),
+        (preliminary
+          ? "Exploratory figures only. Passage-level inference requires the original booklet."
+          : infer(unique)),
     );
     put(
       "groups",
-      ["subject", "passage", "final"]
+      (preliminary ? ["final"] : ["subject", "passage", "final"])
         .map((k) =>
           table(
             [k, "Items", "Unique longest accuracy"],
@@ -625,10 +656,17 @@ function audit(data) {
         "Q Set Subject Passage WordsA WordsB WordsC WordsD CharsA CharsB CharsC CharsD Longest Key Status Gap Percent".split(
           " ",
         );
-      put("results", table(head, rows));
+      put(
+        "results",
+        "<details><summary>View " +
+          rows.length +
+          " matching rows</summary>" +
+          table(head, rows) +
+          "</details>",
+      );
       $("csv").onclick = () =>
         download(
-          "audit.csv",
+          preliminary ? "edited-star-unverified.csv" : "audit.csv",
           [head, ...rows]
             .map((r) =>
               r
@@ -682,7 +720,19 @@ function audit(data) {
           "</div>+1 correct · −0.25 incorrect · 0 skipped",
       );
     };
+    $("strategy").onchange = $("ties").onchange = () => $("run").click();
     $("run").click();
+  }
+  if (preliminary) {
+    $("groups").parentNode.querySelector("summary").textContent =
+      "Listed answer positions";
+    $("guess").insertAdjacentHTML(
+      "afterbegin",
+      "<p>Edited copy only · scores are simulations. Ties are skipped by default.</p>",
+    );
+    $("filter").parentNode.firstChild.textContent =
+      "Filter by number or status";
+    $("sort").querySelector("option:nth-child(3)").remove();
   }
   $("length").onchange = refresh;
   refresh();
@@ -718,10 +768,15 @@ function sharing() {
       '<button id="social">Instagram / Share</button><p><img style="width:145px;background:white" src="qr.svg" alt="QR link to petition"></p>',
   );
   $("social").onclick = async () => {
-    if (navigator.share) await navigator.share({ text: message, url });
-    else {
-      await navigator.clipboard.writeText(message + " " + url);
-      $("social").textContent = "Copied for Instagram";
+    try {
+      if (navigator.share) await navigator.share({ text: message, url });
+      else {
+        await navigator.clipboard.writeText(message + " " + url);
+        $("social").textContent = "Copied for Instagram";
+      }
+    } catch (e) {
+      if (e.name !== "AbortError")
+        window.prompt("Copy this message", message + " " + url);
     }
   };
   if (!$("posters")) return;
@@ -768,29 +823,293 @@ function sharing() {
     };
   }
 }
+let cleanCard;
+function redact() {
+  const picker = document.querySelector("input[type=file]");
+  picker.insertAdjacentHTML("afterend", '<div id="redaction"></div>');
+  let revision = 0;
+  picker.onchange = async () => {
+    const current = ++revision;
+    cleanCard = null;
+    put("redaction", "");
+    const file = picker.files[0];
+    if (!file) return;
+    try {
+      if (
+        !["image/jpeg", "image/png"].includes(file.type) ||
+        file.size > 5242880
+      )
+        throw Error();
+      const bitmap = await createImageBitmap(file);
+      if (current !== revision) return;
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      put(
+        "redaction",
+        '<p>Drag over any remaining personal details to cover them. Only the flattened image below will be sent. Review names, photos, roll numbers, barcodes and QR codes.</p><canvas id="cardCanvas"></canvas><button type="button" id="review">Use this redacted image</button><output id="ready"></output>',
+      );
+      let canvas = $("cardCanvas"),
+        ctx = canvas.getContext("2d");
+      canvas.width = bitmap.width * scale;
+      canvas.height = bitmap.height * scale;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      let point = (e) => [
+          (e.offsetX * canvas.width) / canvas.clientWidth,
+          (e.offsetY * canvas.height) / canvas.clientHeight,
+        ],
+        start;
+      canvas.onpointerdown = (e) => {
+        e.preventDefault();
+        start = point(e);
+        canvas.setPointerCapture(e.pointerId);
+        cleanCard = null;
+        $("ready").textContent = "";
+      };
+      canvas.onpointerup = (e) => {
+        if (!start) return;
+        let [x, y] = point(e);
+        ctx.fillStyle = "#000";
+        ctx.fillRect(start[0], start[1], x - start[0], y - start[1]);
+        start = null;
+      };
+      $("review").onclick = () =>
+        canvas.toBlob(
+          (blob) => {
+            if (current === revision) {
+              cleanCard = blob;
+              $("ready").textContent = "Reviewed image ready.";
+            }
+          },
+          "image/jpeg",
+          0.9,
+        );
+    } catch {
+      picker.value = "";
+      put("redaction", "Choose a valid JPG or PNG up to 5 MB.");
+    }
+  };
+}
+function explore() {
+  if (!$("guess")) return;
+  put(
+    "guess",
+    '<p>Official analysis pending. You can test the arithmetic separately on an edited copy. Its answer letters have not been authenticated.</p><button id="explore">Explore edited copy</button>',
+  );
+  $("explore").onclick = () => {
+    const rows = [
+      [1, 20, 25, 44, 23, "C"],
+      [2, 6, 6, 7, 5, "C"],
+      [3, 7, 5, 5, 9, "D"],
+      [4, 21, 21, 32, 16, "C"],
+      [5, 18, 45, 14, 22, "B"],
+      [6, 6, 12, 6, 7, "B"],
+      [7, 22, 18, 19, 21, "D"],
+      [8, 5, 8, 11, 4, "B"],
+      [9, 6, 6, 4, 4, "A"],
+      [10, 18, 28, 18, 18, "B"],
+      [11, 29, 19, 20, 23, "B"],
+      [12, 25, 32, 27, 22, "B"],
+      [13, 4, 4, 6, 6, "C"],
+      [14, 23, 15, 9, 11, "A"],
+      [15, 37, 23, 21, 15, "A"],
+      [16, 8, 9, 8, 6, "B"],
+      [17, 8, 16, 8, 10, "B"],
+      [18, 9, 21, 10, 14, "B"],
+      [19, 10, 12, 9, 6, "B"],
+      [20, 6, 6, 16, 6, "C"],
+      [21, 9, 18, 8, 8, "B"],
+      [22, 8, 8, 11, 15, "D"],
+      [23, 10, 7, 5, 5, "A"],
+      [24, 18, 18, 26, 19, "C"],
+      [25, 16, 23, 21, 15, "B"],
+      [26, 16, 30, 20, 16, "B"],
+      [27, 13, 14, 34, 16, "C"],
+      [28, 20, 17, 34, 22, "C"],
+      [29, 25, 30, 24, 25, "B"],
+      [30, 21, 19, 17, 13, "B"],
+      [31, 21, 18, 20, 10, "A"],
+      [32, 17, 17, 22, 16, "C"],
+      [33, 14, 12, 16, 21, "D"],
+      [34, 16, 15, 14, 13, "B"],
+      [35, 9, 9, 10, 9, "C"],
+      [36, 22, 20, 33, 22, "C"],
+      [37, 28, 22, 19, 19, "A"],
+      [38, 21, 19, 34, 18, "C"],
+      [39, 36, 21, 18, 27, "A"],
+      [40, 24, 33, 18, 22, "B"],
+      [41, 16, 33, 18, 23, "B"],
+      [42, 8, 5, 16, 7, "C"],
+      [43, 13, 9, 14, 7, "C"],
+      [44, 9, 17, 5, 7, "B"],
+      [45, 13, 16, 13, 8, "B"],
+      [46, 11, 25, 11, 13, "B"],
+      [47, 12, 15, 22, 13, "C"],
+      [48, 7, 7, 5, 5, "A"],
+      [49, 10, 20, 16, 16, "B"],
+      [50, 27, 26, 17, 30, "B"],
+      [51, 17, 40, 20, 19, "B"],
+      [52, 13, 21, 23, 13, "B"],
+      [53, 22, 18, 22, 20, "A"],
+      [54, 9, 12, 15, 12, "C"],
+      [55, 10, 18, 12, 12, "B"],
+      [56, 10, 9, 20, 11, "C"],
+      [57, 12, 17, 16, 11, "B"],
+      [58, 11, 20, 15, 14, "B"],
+      [59, 16, 21, 15, 9, "B"],
+      [60, 28, 23, 26, 18, "A"],
+      [61, 15, 22, 15, 23, "B"],
+      [62, 16, 15, 30, 14, "C"],
+      [63, 17, 12, 21, 14, "C"],
+      [64, 16, 27, 19, 13, "B"],
+      [65, 17, 20, 24, 19, "C"],
+      [66, 6, 6, 4, 4, "A"],
+      [67, 6, 6, 4, 4, "C"],
+      [68, 6, 6, 4, 4, "D"],
+      [69, 6, 6, 4, 4, "C"],
+      [70, 13, 23, 12, 11, "B"],
+      [71, 9, 7, 8, 9, "A"],
+      [72, 11, 9, 27, 11, "C"],
+      [73, 10, 28, 13, 10, "B"],
+      [74, 7, 7, 20, 8, "C"],
+      [75, 9, 20, 13, 8, "B"],
+      [76, 13, 11, 25, 10, "C"],
+      [77, 9, 9, 25, 12, "C"],
+      [78, 6, 6, 6, 6, "A"],
+      [79, 22, 15, 26, 18, "C"],
+      [80, 17, 26, 16, 19, "B"],
+      [81, 20, 20, 18, 25, "D"],
+      [82, 14, 21, 25, 17, "C"],
+      [83, 16, 21, 29, 17, "C"],
+      [84, 16, 21, 16, 25, "D"],
+      [85, 13, 24, 14, 21, "B"],
+      [86, 15, 12, 22, 14, "C"],
+      [87, 15, 12, 20, 20, "C"],
+      [88, 10, 20, 15, 16, "B"],
+      [89, 15, 25, 16, 12, "B"],
+      [90, 6, 6, 4, 4, "C"],
+      [91, 20, 11, 13, 20, "A"],
+      [92, 16, 15, 21, 21, "B"],
+      [93, 8, 10, 7, 12, "B"],
+      [94, 24, 26, 35, 24, "D"],
+      [95, 16, 17, 27, 12, "C"],
+      [96, 11, 16, 12, 15, "C"],
+      [97, 16, 10, 10, 11, "A"],
+      [98, 9, 8, 16, 14, "C"],
+      [99, 18, 16, 12, 24, "D"],
+      [100, 3, 7, 7, 7, "B"],
+      [101, 25, 10, 11, 17, "A"],
+      [102, 4, 4, 9, 8, "D"],
+      [103, 15, 26, 18, 25, "B"],
+      [104, 18, 27, 21, 19, "B"],
+      [105, 31, 16, 22, 24, "A"],
+      [106, 23, 19, 22, 32, "D"],
+      [107, 26, 23, 39, 20, "C"],
+      [108, 6, 7, 6, 7, "B"],
+      [109, 6, 7, 7, 7, "B"],
+      [110, 21, 24, 36, 26, "C"],
+      [111, 22, 26, 22, 25, "B"],
+      [112, 7, 4, 5, 4, "A"],
+      [113, 5, 4, 5, 7, "D"],
+      [114, 27, 28, 26, 19, "B"],
+      [115, 8, 7, 10, 9, "D"],
+      [116, 34, 38, 28, 30, "B"],
+      [117, 22, 23, 24, 34, "D"],
+      [118, 21, 20, 31, 22, "C"],
+      [119, 25, 19, 24, 24, "A"],
+      [120, 31, 47, 34, 35, "B"],
+    ].map(([n, a, b, c, d, final]) => ({
+      n,
+      set: "Star (edited, unverified)",
+      words: [a, b, c, d],
+      chars: ["", "", "", ""],
+      final,
+      subject: "Unavailable",
+      passage: "Unavailable",
+    }));
+    audit(rows, true);
+    $("guess").scrollIntoView({ block: "center" });
+  };
+}
+function publicFallback() {
+  const empty = Object.fromEntries(
+    Object.keys(config.fields).map((k) => [k, []]),
+  );
+  records({ ...empty, voices: [], marks: [], audit: [] });
+  put(
+    "campaign_updates",
+    '<article><small>22 December 2026</small><h2>The campaign website is online</h2><p>DNS validation succeeded and HTTPS is enabled. The original paper and answer key still require review. Signature collection is paused until the private verification service is connected.</p><a href="analysis/">Explore the audit method ↗</a></article>',
+  );
+  put(
+    "voices",
+    "<p>Student submissions are temporarily unavailable. Only moderated accounts will appear here.</p>",
+  );
+  put(
+    "changes",
+    "<p>Original provisional and final keys are needed before publishing revisions.</p>",
+  );
+  put("bands", "No publishable data available.");
+  put("sources", "");
+  put("wall", "Supporter records are unavailable.");
+}
+function offlineNotice() {
+  const note =
+    '<div class="pause"><b>Signing and submissions are paused.</b> The verification service is unavailable. No personal details are being collected. <a href="petition/">Read the petition</a> · <a href="analysis/">Explore the audit</a></div>';
+  if ($("entry")) put("entry", note);
+  if ($("total")) {
+    $("counts").hidden = true;
+    put("notice", note);
+    if (page === "petition")
+      put(
+        "entry",
+        '<div class="panel"><h3>Keep a copy</h3><p>Read all twelve demands before deciding whether to endorse them.</p><button id="saveText">Download petition text</button></div>',
+      );
+    if ($("saveText"))
+      $("saveText").onclick = () =>
+        download("CLAT-PG-2027-petition.txt", config.petition);
+  }
+  if (page === "admin")
+    put("entry", '<a href="setup/">Administrator configuration required</a>');
+  document
+    .querySelectorAll('a[href="petition/"].btn')
+    .forEach((a) => (a.textContent = "Read petition"));
+}
 async function start() {
   sharing();
+  if ($("posters")) {
+    let kit = document.createElement("button");
+    kit.textContent = "Download press kit";
+    $("posters").prepend(kit);
+    kit.onclick = async () => {
+      const report = await (await fetch("report.html")).text();
+      download(
+        "campaign-press-kit.html",
+        report +
+          "<h2>Petition in full</h2><div style='white-space:pre-wrap'>" +
+          esc(config.petition) +
+          "</div>" +
+          (D ? "<p>Verified signatures at download: " + D.total + "</p>" : "") +
+          "<p>Campaign website · https://fixclatpg.in/</p>",
+        "text/html",
+      );
+    };
+  }
   audit([]);
+  explore();
+  if ($("entry")) put("entry", "Checking submission availability…");
+  if ($("counts")) $("counts").hidden = true;
   try {
     D = await call("public");
   } catch {}
-  if (D) {
-    counts(D);
+  if (D && D.v === config.version && !D.missing.length) {
     records(D);
-    audit(D.audit);
-  }
+    if (D.audit.length) audit(D.audit);
+  } else publicFallback();
   if (!D || D.missing.length || D.v !== config.version) {
-    let msg =
-      '<a href="setup/">Setup required</a> · Signing and submissions are paused.';
-    if ($("entry")) put("entry", msg);
-    else if ($("total")) put("notice", msg);
-    if (page === "setup" && D)
-      put(
-        "notice",
-        "Missing server configuration · " + esc(D.missing.join(", ")),
-      );
+    offlineNotice();
     return;
   }
+  if ($("counts")) $("counts").hidden = false;
+  counts(D);
   entry();
   if ($("total"))
     setInterval(async () => {
