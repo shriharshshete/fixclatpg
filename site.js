@@ -351,6 +351,7 @@ function entry() {
   document.head.append(script);
 }
 document.addEventListener("submit", async (e) => {
+  if(e.target.id==="communityForm")return;
   e.preventDefault();
   let f = e.target,
     p = f.dataset.path,
@@ -740,7 +741,7 @@ function audit(data, preliminary = false) {
 }
 const url = "https://fixclatpg.in/petition/",
   message =
-    "Did CLAT PG 2027 fairly assess legal knowledge? Students are demanding an independent audit of answer patterns, question quality and examination integrity. Read the evidence and sign the petition for a fair examination.";
+    "Did CLAT PG 2027 fairly assess legal knowledge? Students are demanding an independent audit of answer patterns, question quality and examination integrity. Read the evidence and read the petition for a fair examination.";
 function sharing() {
   if (!$("share")) return;
   let t = encodeURIComponent(message + " " + url),
@@ -1046,117 +1047,127 @@ function publicFallback() {
   );
   put(
     "changes",
-    "<p>Original provisional and final keys are needed before publishing revisions.</p>",
+    "<p>See the revised answer table in Marks Inflation. The booklet transcription is still under review.</p>",
   );
   put("bands", "No publishable data available.");
   put("sources", "");
   put("wall", "Supporter records are unavailable.");
 }
-let clickStatus = "";
-function showClickStatus(message) {
-  clickStatus = message;
-  if ($("clickStatus")) $("clickStatus").textContent = message;
+async function campaignRequest(path, data, secret) {
+  const options = {credentials:"omit", cache:"no-store", signal:AbortSignal.timeout(12000)};
+  if (data) Object.assign(options,{method:"POST",body:new URLSearchParams(data)});
+  if (secret) options.headers={Authorization:"Bearer "+secret};
+  const response=await fetch(api+path,options);
+  if (!response.ok) {
+    const messages={403:"Access denied. Check your review key.",422:"Remove email addresses, links and long numbers.",429:"Please wait 15 minutes before trying again.",400:"Check the length and consent box."};
+    throw Error(messages[response.status]||"Service unavailable. Try again shortly.");
+  }
+  return response.json();
 }
-function offlineNotice() {
-  if ($("verifiedForm")) {
-    if ($("counts")) $("counts").hidden = true;
-    put("verifiedForm", "");
-    return;
-  }
-  if ($("counts")) $("counts").hidden = true;
-  if (!$("entry")) return;
-  if (page === "petition") {
-    put("entry", '<div class="panel"><h2>Show your support</h2><p>One anonymous click per browser counts toward the public total. Verified signing is currently unavailable.</p><button type="button" id="supportClick">Sign Petition · Anonymous click</button><p role="status" id="clickStatus"></p><button id="saveText">Download petition text</button></div>');
-    showClickStatus(clickStatus);
-    $("saveText").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
-    return;
-  }
-  if (page === "admin") {
-    put("entry", '<a href="setup/">Administrator configuration required</a>');
-    return;
-  }
-  put("entry", '<div class="panel"><p role="status">Could not load the form. Please try again.</p><button id="retryForm">Retry</button>' +
-    (page === "petition" ? ' <button id="saveText">Download petition text</button>' : '') + '</div>');
-  $("retryForm").onclick = () => location.reload();
-  if ($("saveText"))
-    $("saveText").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
-}
-function petitionClicks() {
-  const dashboard = $("counts");
-  const counter = $("browserTotal");
-  const output = counter || document.createElement("p");
-  if (dashboard && !counter) {
-    output.setAttribute("aria-live", "polite");
-    dashboard.before(output);
-  }
-  let latest = -1;
-  async function refresh(clicked) {
-    try {
-      const options = {credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(9000)};
-      if (clicked) {
-        showClickStatus("Recording your click…");
-        const name = "fixclatpg.petitionClick.v1";
-        let id = localStorage.getItem(name);
-        if (!/^[a-f0-9]{32}$/.test(id || "")) {
-          id = crypto.randomUUID().replaceAll("-", "");
-          localStorage.setItem(name, id);
+function supportPanel(){
+  const total=$("browserTotal"), yes=$("supportClick"), no=$("undoSupport");
+  if(!total) return;
+  let busy=false;
+  async function update(action){
+    if(busy)return;
+    busy=true;
+    if(yes) yes.disabled=no.disabled=true;
+    try{
+      let data;
+      if(action){
+        const k="fixclatpg.support.v1";
+        let browser=localStorage.getItem(k);
+        if(!browser&&action==="support"){
+          browser=crypto.randomUUID().replaceAll("-","");
+          localStorage.setItem(k,browser);
         }
-        Object.assign(options, {method:"POST", keepalive:true, body:new URLSearchParams({browser:id})});
+        if(browser)data={browser,action};
+        if(!browser&&action==="withdraw")throw Error();
       }
-      const response = await fetch(api + "petition-clicks", options);
-      if (!response.ok) throw Error();
-      const {total} = await response.json();
-      if (!Number.isSafeInteger(total) || total < 0) throw Error();
-      if (clicked) showClickStatus("Your browser is included in the public click count.");
-      if (total >= latest) {
-        latest = total;
-        output.textContent = (counter ? "" : "Unique browsers that clicked Sign Petition: ") + total.toLocaleString("en-IN");
+      const r=await campaignRequest("support",data);
+      if(!Number.isSafeInteger(r.total))throw Error();
+      total.textContent=r.total.toLocaleString("en-IN");
+      if(yes&&typeof r.active==="boolean"){
+        yes.hidden=r.active;
+        no.hidden=!r.active;
+        $("clickStatus").textContent=r.active?"Thank you for supporting the petition. This browser is counted once.":action==="withdraw"?"Your support has been withdrawn.":"";
       }
-    } catch { if (clicked) showClickStatus("Could not confirm your click. Please try again."); if (counter && !clicked) counter.textContent = latest < 0 ? "Count unavailable" : latest.toLocaleString("en-IN") + " (last recorded)"; }
-  }
-  document.addEventListener("click", event => {
-    if (event.isTrusted && event.target.closest("#supportClick")) return refresh(true);
-    const link = event.target.closest("a");
-    if (event.isTrusted && link && link.origin === location.origin &&
-        link.pathname === "/petition/" && /^sign petition/i.test(link.textContent.trim()))
-      refresh(true);
-  }, true);
-  if (dashboard) {
-    refresh(false);
-    setInterval(() => { if (!document.hidden) refresh(false); }, 30000);
-  }
-}
-function petitionLinks() {
-  petitionClicks();
-  document.querySelectorAll('a[href="petition/"]').forEach(a => {
-    a.href = "/petition/#entry";
-  });
-  const floating = document.querySelector("header .btn");
-  const hero = document.querySelector(".hero .btn");
-  if (!floating) return;
-  floating.textContent = "Sign Petition";
-  if (hero) {
-    hero.textContent = "Sign Petition ↗";
-    if ("IntersectionObserver" in window) {
-      const mobile = window.matchMedia("(max-width: 760px)");
-      const sync = () => {
-        const rect = hero.getBoundingClientRect();
-        floating.hidden = mobile.matches && rect.top < window.innerHeight && rect.bottom > 0;
-      };
-      new IntersectionObserver(sync).observe(hero);
-      window.addEventListener("resize", sync);
-      sync();
+    }catch{
+      if(yes&&action&&action!=="status") $("clickStatus").textContent="We could not confirm the change. Allow browser storage and try again.";
+      if(total.textContent==="…")total.textContent="Unavailable";
+    }finally{
+      busy=false;
+      if(yes)yes.disabled=no.disabled=false;
     }
   }
-  if (page === "petition") {
-    floating.href = "/petition/#entry";
-    $("entry").style.scrollMarginTop = "110px";
-    floating.addEventListener("click", (event) => {
-      event.preventDefault();
-      $("entry").scrollIntoView({block: "start"});
-      $("entry").tabIndex = -1;
-      $("entry").focus({preventScroll:true});
-    });
+  if(yes){
+    yes.onclick=()=>update("support");
+    no.onclick=()=>update("withdraw");
+  }
+  update(yes?"status":null);
+  setInterval(()=>{if(!document.hidden)update(null)},30000);
+}
+function communityUI(){
+  const feed=$("publicComments");
+  async function reload(){
+    try{
+      const {comments}=await campaignRequest("community");
+      feed.innerHTML=comments.map(r=>'<article><small>Anonymous · '+new Date(r.date*1000).toLocaleDateString("en-IN")+' · '+esc(r.id)+'</small><p>'+esc(r.text)+'</p></article>').join("")||"<p>No approved comments yet. Share your experience below.</p>";
+    }catch{feed.textContent="Comments could not be retrieved. Use Refresh comments to retry."}
+  }
+  if(feed){reload();$("reloadComments").onclick=reload}
+  const f=$("communityForm");
+  if(f)f.onsubmit=async e=>{
+    e.preventDefault();e.stopPropagation();
+    const b=f.querySelector("button"),o=f.querySelector("output");
+    const data=new FormData(f);
+    b.disabled=true;o.textContent="Sending…";
+    try{
+      const r=await campaignRequest("community",data);
+      o.textContent=(data.get("kind")==="comment"?"Received for review. Only approved comments appear publicly.":"Received privately by the campaign team.")+" Save your reference "+r.reference+".";
+      f.reset();
+    }catch(err){o.textContent="Delivery unconfirmed. "+err.message+" Your draft remains here."}
+    finally{b.disabled=false}
+  };
+  const review=$("reviewBox");
+  if(!review)return;
+  const msg=$("reviewMessage"),key=$("reviewKey");
+  async function manage(action="list",id=""){
+    if(!key.value.trim()){msg.textContent="Enter the review key.";return}
+    if(action==="remove"&&!confirm("Remove this record permanently?"))return;
+    if(action==="publish"&&!confirm("Publish this comment anonymously after checking for personal details and abuse?"))return;
+    review.replaceChildren();msg.textContent="Loading…";
+    try{
+      const {records}=await campaignRequest("review",{action,id},key.value.trim());
+      msg.textContent=records.length+" records shown · up to 500";
+      for(const r of records){
+        const item=document.createElement("article");
+        item.innerHTML="<small>"+esc(r.kind)+" · "+esc(r.id)+" · "+new Date(r.date*1000).toLocaleDateString("en-IN")+" · "+(r.live?"Published":"Private")+"</small><p>"+esc(r.text)+"</p>";
+        for(const op of (r.kind==="comment"&&!r.live?["publish","remove"]:["remove"])){
+          let b=document.createElement("button");b.type="button";b.textContent=op==="publish"?"Publish":"Remove";b.onclick=()=>manage(op,r.id);item.append(b);
+        }
+        review.append(item);
+      }
+    }catch(err){msg.textContent=err.message}
+  }
+  $("loadQueue").onclick=()=>manage();
+  $("clearQueue").onclick=()=>{review.replaceChildren();key.value="";msg.textContent=""};
+}
+function offlineNotice(){
+  if($("counts"))$("counts").hidden=true;
+  if(page==="admin"){put("entry","");return}
+  if($("verifiedForm")){put("verifiedForm","");return}
+  if($("entry"))put("entry",'<p>Email verification is unavailable. <a href="privacy/">Request help or removal</a> or <a href="petition/">read the petition</a>.</p>');
+}
+function petitionLinks(){
+  supportPanel();
+  communityUI();
+  const floating=document.querySelector("header .btn");
+  if(!floating)return;
+  if(page==="petition"){
+    floating.href="/petition/#entry";
+    floating.textContent="Support options";
+    $("entry").style.scrollMarginTop="110px";
   }
 }
 async function start() {
@@ -1198,7 +1209,7 @@ async function start() {
   }
   if ($("counts")) $("counts").hidden = false;
   counts(D);
-  entry();
+  if ($("entry")) entry();
   if (page === "petition" && location.hash === "#entry") $("entry").scrollIntoView({block:"start"});
   if ($("total"))
     setInterval(async () => {
@@ -1214,3 +1225,4 @@ async function start() {
     }, 30000);
 }
 start();
+

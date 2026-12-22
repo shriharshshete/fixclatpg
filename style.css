@@ -446,3 +446,13 @@ button:focus-visible {
     bottom: calc(12px + env(safe-area-inset-bottom));
   }
 }
+
+.community {overflow-wrap:anywhere; min-width:0}
+.community output {display:block;margin:1em 0;font-weight:600}
+.community button {max-width:100%;white-space:normal;margin:.35em .35em .35em 0}
+.community article p {white-space:pre-wrap}
+.community input[type=password] {width:100%}
+.community button:disabled {opacity:.65}
+#entry, #communityForm {scroll-margin-top:8rem}
+@media(max-width:760px){body{padding-bottom:6rem}.community button{width:100%}}
+
