@@ -1051,9 +1051,20 @@ function publicFallback() {
   put("sources", "");
   put("wall", "Supporter records are unavailable.");
 }
+let clickStatus = "";
+function showClickStatus(message) {
+  clickStatus = message;
+  if ($("clickStatus")) $("clickStatus").textContent = message;
+}
 function offlineNotice() {
   if ($("counts")) $("counts").hidden = true;
   if (!$("entry")) return;
+  if (page === "petition") {
+    put("entry", '<div class="panel"><h2>Show your support</h2><p>One anonymous click per browser counts toward the public total. Verified signing is currently unavailable.</p><button type="button" id="supportClick">Sign Petition · Anonymous click</button><p role="status" id="clickStatus"></p><button id="saveText">Download petition text</button></div>');
+    showClickStatus(clickStatus);
+    $("saveText").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
+    return;
+  }
   if (page === "admin") {
     put("entry", '<a href="setup/">Administrator configuration required</a>');
     return;
@@ -1089,13 +1100,15 @@ function petitionClicks() {
       if (!response.ok) throw Error();
       const {total} = await response.json();
       if (!Number.isSafeInteger(total) || total < 0) throw Error();
+      if (clicked) showClickStatus("Your browser is included in the public click count.");
       if (total >= latest) {
         latest = total;
         output.textContent = (counter ? "" : "Unique browsers that clicked Sign Petition: ") + total.toLocaleString("en-IN");
       }
-    } catch { if (counter && !clicked) counter.textContent = latest < 0 ? "Count unavailable" : latest.toLocaleString("en-IN") + " (last recorded)"; }
+    } catch { if (clicked) showClickStatus("Could not confirm your click. Please try again."); if (counter && !clicked) counter.textContent = latest < 0 ? "Count unavailable" : latest.toLocaleString("en-IN") + " (last recorded)"; }
   }
   document.addEventListener("click", event => {
+    if (event.isTrusted && event.target.closest("#supportClick")) return refresh(true);
     const link = event.target.closest("a");
     if (event.isTrusted && link && link.origin === location.origin &&
         link.pathname === "/petition/" && /^sign petition/i.test(link.textContent.trim()))
