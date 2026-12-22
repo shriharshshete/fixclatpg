@@ -37,6 +37,7 @@ with sqlite3.connect(dbfile) as c:
     c.execute(
         "insert or ignore into petition_versions values(?,?)", (version, petition)
     )
+    c.execute("create table if not exists petition_clicks (browser_hash text primary key)")
     c.execute("insert or ignore into administrators values(1,0)")
 
 
@@ -429,6 +430,16 @@ def submit(kind):
     else:
         abort(400)
     return {"msg": "Received privately. Thank you."}
+
+
+@app.route("/api/petition-clicks", methods=["GET", "POST"])
+def petition_clicks():
+    if request.method == "POST":
+        key = request.form.get("browser", "")
+        if not re.fullmatch(r"[0-9a-f]{32}", key):
+            abort(400)
+        sql("insert or ignore into petition_clicks values(?)", digest("petition-click:" + key))
+    return {"total": sql("select count(*) from petition_clicks").fetchone()[0]}
 
 
 @app.get("/api/public")
