@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id),
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#39;"),
   put = (id, s) => {
+    if (id === "entry" && $("verifiedForm")) id = "verifiedForm";
     if ($(id)) $(id).innerHTML = s;
   },
   opts = (a) => a.map((x) => `<option>${esc(x)}</option>`).join(""),
@@ -1057,6 +1058,11 @@ function showClickStatus(message) {
   if ($("clickStatus")) $("clickStatus").textContent = message;
 }
 function offlineNotice() {
+  if ($("verifiedForm")) {
+    if ($("counts")) $("counts").hidden = true;
+    put("verifiedForm", "");
+    return;
+  }
   if ($("counts")) $("counts").hidden = true;
   if (!$("entry")) return;
   if (page === "petition") {
@@ -1088,6 +1094,7 @@ function petitionClicks() {
     try {
       const options = {credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(9000)};
       if (clicked) {
+        showClickStatus("Recording your click…");
         const name = "fixclatpg.petitionClick.v1";
         let id = localStorage.getItem(name);
         if (!/^[a-f0-9]{32}$/.test(id || "")) {
@@ -1154,6 +1161,7 @@ function petitionLinks() {
 }
 async function start() {
   petitionLinks();
+  if ($("downloadPetition")) $("downloadPetition").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
   sharing();
   if ($("posters")) {
     let kit = document.createElement("button");
@@ -1175,16 +1183,16 @@ async function start() {
   }
   audit([]);
   explore();
-  if ($("entry")) put("entry", "Checking submission availability…");
+  if ($("entry") && !$("verifiedForm")) put("entry", "Checking submission availability…");
   if ($("counts")) $("counts").hidden = true;
   try {
     D = await call("public");
   } catch {}
-  if (D && D.v === config.version && !D.missing.length) {
+  if (D && Array.isArray(D.missing) && D.v === config.version && !D.missing.length) {
     records(D);
     if (D.audit.length) audit(D.audit);
   } else publicFallback();
-  if (!D || D.missing.length || D.v !== config.version) {
+  if (!D || !Array.isArray(D.missing) || D.missing.length || D.v !== config.version) {
     offlineNotice();
     return;
   }
