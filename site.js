@@ -1064,7 +1064,48 @@ function offlineNotice() {
   if ($("saveText"))
     $("saveText").onclick = () => download("CLAT-PG-2027-petition.txt", config.petition);
 }
+function petitionClicks() {
+  const dashboard = $("counts");
+  const output = document.createElement("p");
+  if (dashboard) {
+    output.setAttribute("aria-live", "polite");
+    dashboard.before(output);
+  }
+  let latest = -1;
+  async function refresh(clicked) {
+    try {
+      const options = {credentials: "omit", cache: "no-store"};
+      if (clicked) {
+        const name = "fixclatpg.petitionClick.v1";
+        let id = localStorage.getItem(name);
+        if (!/^[a-f0-9]{32}$/.test(id || "")) {
+          id = crypto.randomUUID().replaceAll("-", "");
+          localStorage.setItem(name, id);
+        }
+        Object.assign(options, {method:"POST", keepalive:true, body:new URLSearchParams({browser:id})});
+      }
+      const response = await fetch(api + "petition-clicks", options);
+      if (!response.ok) return;
+      const {total} = await response.json();
+      if (Number.isSafeInteger(total) && total > latest) {
+        latest = total;
+        output.textContent = "Unique browsers that clicked Sign Petition: " + total.toLocaleString("en-IN");
+      }
+    } catch { /* Counting must never interrupt navigation. */ }
+  }
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a");
+    if (event.isTrusted && link && link.origin === location.origin &&
+        link.pathname === "/petition/" && /^sign petition/i.test(link.textContent.trim()))
+      refresh(true);
+  }, true);
+  if (dashboard) {
+    refresh(false);
+    setInterval(() => { if (!document.hidden) refresh(false); }, 30000);
+  }
+}
 function petitionLinks() {
+  petitionClicks();
   document.querySelectorAll('a[href="petition/"]').forEach(a => {
     a.href = "/petition/#entry";
   });
